@@ -42,6 +42,7 @@
               {{ adguard_home_container_network }}
           register: adguard_home_network_deletion_result
           changed_when: adguard_home_container_network in adguard_home_network_deletion_result.stdout
+          failed_when: adguard_home_network_deletion_result.rc != 0 and 'not found' not in adguard_home_network_deletion_result.stderr
 
     - name: Ensure AdGuard Home path does not exist
       ansible.builtin.file:
