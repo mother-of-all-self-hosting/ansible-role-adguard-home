@@ -13,7 +13,7 @@ dependency:
 driver:
   name: docker
 platforms:
-  - name: vaultwarden-${MOLECULE_DISTRO:-ubuntu2604}-postgres-stale-container
+  - name: adguard-home-${MOLECULE_DISTRO:-ubuntu2604}-default
     image: "geerlingguy/docker-${MOLECULE_DISTRO:-ubuntu2604}-ansible:latest"
     command: ${MOLECULE_DOCKER_COMMAND:-""}
     volumes:
@@ -31,8 +31,8 @@ platforms:
 provisioner:
   name: ansible
   playbooks:
-    prepare: ../postgres/prepare.yml
-    converge: ../postgres/converge.yml
+    prepare: ../default/prepare.yml
+    converge: ../default/converge.yml
   config_options:
     defaults:
       callback_result_format: yaml
@@ -40,49 +40,35 @@ provisioner:
     group_vars:
       all:
         # Helper variables
-        vaultwarden_debug_service_enabled: false
-        vaultwarden_restarts_check_enabled: true
+        adguard_home_debug_service_enabled: false
+        adguard_home_restarts_check_enabled: true
 
-        # The self-build scenario's converge outlasts the 10-minute apt cache
-        # validity window, so the idempotence pass re-updates the cache and
-        # would report the run as changed. Updating the cache is not a change
-        # to the system this scenario cares about.
-        devture_playbook_help_apt_cache_prewarming_changed_when: false
+        # The port on the host that the AdGuard Home web interface is published
+        # on. The role itself does not publish it (the web interface is meant to
+        # be reached through a reverse-proxy), so the scenario publishes it via
+        # `adguard_home_container_extra_arguments_custom` below.
+        adguard_home_molecule_web_bind_port: 3000
 
-        # Variables for Vaultwarden
-        vaultwarden_uid: 1000
-        vaultwarden_gid: 1000
-        vaultwarden_scheme: http
-        vaultwarden_hostname: localhost
-        vaultwarden_container_labels_traefik_enabled: false
-        vaultwarden_container_http_host_bind_port: 8080
+        # The port on the host that AdGuard Home answers DNS queries on.
+        # Nothing else in the test container listens on 53 (systemd-resolved is
+        # not running there), so the real DNS port can be used.
+        adguard_home_molecule_dns_bind_port: 53
 
-        # Variables required for Vaultwarden to connect to the Postgres database (via Unix socket)
-        vaultwarden_database_type: postgres
-        vaultwarden_database_postgres_username: /#@my_database_username?%
-        vaultwarden_database_postgres_password: /#@my_database_password?%
-        vaultwarden_database_postgres_sslmode: disable
-        vaultwarden_database_name: vaultwarden
-        vaultwarden_database_postgres_socket_enabled: true
-        vaultwarden_database_postgres_socket_path_host: "{{ postgres_run_path }}"
-        vaultwarden_systemd_required_services_list_auto: |
-          {{
-            (['postgres.service'])
-          }}
+        # Variables for AdGuard Home
+        adguard_home_uid: 1000
+        adguard_home_gid: 1000
+        adguard_home_hostname: localhost
+        adguard_home_container_labels_traefik_enabled: false
 
-        # Variables for Postgres
-        postgres_uid: 1000
-        postgres_gid: 1000
-        postgres_connection_password: postgres_password
-        postgres_container_unix_socket_enabled: true
-        postgres_managed_databases: |
-          {{
-            [{
-              'name': vaultwarden_database_name,
-              'username': vaultwarden_database_postgres_username,
-              'password': vaultwarden_database_postgres_password,
-            }]
-          }}
+        # Pinned to a literal value, because `prepare.yml` seeds a configuration
+        # file into this directory and cannot resolve the role's own default
+        # (which is derived from other variables).
+        adguard_home_config_path: /adguard-home/config
+
+        adguard_home_container_dns_tcp_bind_port: "127.0.0.1:{{ adguard_home_molecule_dns_bind_port }}"
+
+        adguard_home_container_extra_arguments_custom:
+          - "-p 127.0.0.1:{{ adguard_home_molecule_web_bind_port }}:3000"
   env:
     # Workaround for https://github.com/ansible/molecule/issues/4391
     ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/..:/.ansible/roles:/usr/share/ansible/roles:/etc/ansible/roles:~/.ansible/roles
