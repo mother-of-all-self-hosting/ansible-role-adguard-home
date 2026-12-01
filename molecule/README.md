@@ -43,13 +43,17 @@ pip3 install -r ./molecule/requirements.txt
 
 ## Scenarios
 
-Currently there is one testing scenario available.
+Currently these testing scenarios are available:
 
 ### `default`
 
 Tests a standard AdGuard Home installation.
 
 This role does not template AdGuard Home's own configuration file — AdGuard Home owns it, and users create it by going through its first-run wizard. The scenario therefore seeds a minimal configuration file in `prepare.yml`, which is what a real deployment ends up with after that wizard, and then checks that AdGuard Home serves its web API and answers DNS queries.
+
+### `default-stale-container`
+
+Tests that AdGuard Home is still considered to need a restart when its configuration changed, but the service was not restarted afterwards (e.g. because a previous run failed midway).
 
 ## Running
 
