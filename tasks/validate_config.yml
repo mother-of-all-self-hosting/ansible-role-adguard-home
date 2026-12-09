@@ -22,6 +22,13 @@
     - adguard_home_uid
     - adguard_home_gid
 
+- name: Fail if AdGuard Home architecture is not supported
+  ansible.builtin.fail:
+    msg: >-
+      Your configuration specifies a CPU architecture (`{{ adguard_home_architecture }}`) which is not currently supported.
+      This AdGuard Home role also does not support self-building yet, so it's not possible to make use of it.
+  when: "adguard_home_architecture not in ['amd64', 'arm32', 'arm64', 'i386', 'ppc64le']"
+
 - name: Run if Traefik is enabled
   when: adguard_home_container_labels_traefik_enabled | bool
   block:
