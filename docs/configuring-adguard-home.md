@@ -39,7 +39,7 @@ You may need to open the following ports on your server:
 - `53` over **TCP**, controlled by `adguard_home_container_dns_tcp_bind_port` — used for DNS over TCP
 - `53` over **UDP**, controlled by `adguard_home_container_dns_udp_bind_port` — used for DNS over UDP
 
-Docker automatically opens these ports in the server's firewall, so you likely don't need to do anything. If you use another firewall in front of the server, you may need to adjust it.
+With the default bridge networking, Docker automatically opens these ports in the server's firewall, so you likely don't need to do anything. If you use another firewall in front of the server, you may need to adjust it. With [host networking](#using-host-networking), you need to open the necessary ports in the host's firewall yourself.
 
 By default, those ports will be exposed by the container on **all network interfaces**. To expose these ports only on **some** network interfaces, add the following configuration to your `vars.yml` file:
 
@@ -88,6 +88,20 @@ After adjusting the hostname, make sure to adjust your DNS records to point the 
 >
 > - every time you hit the homepage and you're not logged in, you will be redirected to `/login.html` and would need to manually adjust this URL to something like `/adguard-home/login.html` (depending on your `adguard_home_path_prefix`)
 
+### Using host networking
+
+By default, AdGuard Home runs in a dedicated Docker bridge network. To use the host's network instead, as required by [AdGuard Home's DHCP server](https://adguard-dns.io/kb/adguard-home/docker/#dhcp-server), add the following to your `vars.yml` file:
+
+```yaml
+adguard_home_container_network: host
+```
+
+In this mode, the role skips Docker network creation and deletion, DNS port publishing, the custom container hostname, and connections to additional container networks (including networks supplied by the MASH playbook). The `adguard_home_container_dns_tcp_bind_port` and `adguard_home_container_dns_udp_bind_port` settings have no effect. Configure listening addresses and ports in AdGuard Home itself, and ensure they do not conflict with other services on the host. Remove any port publishing arguments you added to `adguard_home_container_extra_arguments_custom`.
+
+The web interface also listens directly on the host (port `3000` during initial setup). If using Traefik, keep the web interface on port `3000` and ensure Traefik can reach the host, as described in its [host networking documentation](https://doc.traefik.io/traefik/reference/install-configuration/providers/docker/#host-networking). When accessing AdGuard Home directly without Traefik, set `adguard_home_container_labels_traefik_enabled: false` and use `http://<server-ip>:3000` for initial setup.
+
+Host networking does not enable or configure DHCP by itself. Configure it in AdGuard Home after installation; see the upstream [DHCP documentation](https://adguard-dns.io/kb/adguard-home/dhcp/). DHCP also needs raw socket permissions, which this role's default container capabilities do not grant. Additional capabilities can be supplied via `adguard_home_container_extra_arguments_custom`; non-root containers may also encounter the upstream [DHCP permissions issue](https://github.com/AdguardTeam/AdGuardHome/issues/8319).
+
 ### Extending the configuration
 
 There are some additional things you may wish to configure about the service.
@@ -129,16 +143,16 @@ You can find the logs in [systemd-journald](https://www.freedesktop.org/software
 
 ### Workaround for the issue related non-root account
 
-Adguard Home does not currently support being setup with a non-`root` account (see [issue](https://github.com/AdguardTeam/AdGuardHome/issues/4714)). As the playbook uses the user `mash` when starting services, you will likely encounter the following error when `mash-adguard-home.service` tries to start for the first time:
+Adguard Home does not currently support being setup with a non-`root` account (refer to [issue](https://github.com/AdguardTeam/AdGuardHome/issues/4714)). As the playbook uses the user `mash` when starting services, you will likely encounter the following error when `adguard-home.service` tries to start for the first time:
 
 ```txt
-mar 02 19:11:59 $hostname mash-adguard-home[872496]: 2024/03/02 18:11:59.706251 [info] Checking if AdGuard Home has necessary permissions
-mar 02 19:11:59 $hostname mash-adguard-home[872496]: 2024/03/02 18:11:59.706257 [fatal] This is the first launch of AdGuard Home. You must run it as Administrator.
+mar 02 19:11:59 $hostname adguard-home[872496]: 2024/03/02 18:11:59.706251 [info] Checking if AdGuard Home has necessary permissions
+mar 02 19:11:59 $hostname adguard-home[872496]: 2024/03/02 18:11:59.706257 [fatal] This is the first launch of AdGuard Home. You must run it as Administrator.
 ```
 
-You can workaround this issue by editing `mash-adguard-home.service` and temporarily make it start Adguard Home as the `root` user for the first time, and then revert it back to using a regular user afterwards. Follow the steps below, which require you to be `root` to execute the commands:
+You can workaround this issue by editing `adguard-home.service` and temporarily make it start Adguard Home as the `root` user for the first time, and then revert it back to using a regular user afterwards. Follow the steps below, which require you to be `root` to execute the commands. The commands use the default service name (`adguard-home`), so adjust them if your playbook names the service differently (e.g. `mash-adguard-home`).
 
-1. Run `systemctl edit --full mash-adguard-home.service` to edit Adguard Home's service file and remove or comment out the line starting with `--user` (e.g. `--user=996:3992 \` — the numbers represent the uid/gid of the `mash` user, so your values may be different):
+1. Run `systemctl edit --full adguard-home.service` to edit Adguard Home's service file and remove or comment out the line starting with `--user` (e.g. `--user=996:3992 \` — the numbers represent the uid/gid of the `mash` user, so your values may be different):
 
     ```txt
     ExecStartPre=/usr/bin/env docker create \
@@ -152,5 +166,5 @@ You can workaround this issue by editing `mash-adguard-home.service` and tempora
 3. Perform the first time setup as documented under [usage](#usage).
 4. Run `systemctl stop adguard-home.service` to stop the service.
 5. Run `chown -R mash:mash /mash/adguard-home/workdir` to change ownership of the files created during the first-time setup from `root` to `mash`. Optionally, use `ls -ll /mash/adguard-home/workdir` to check the file ownership before and after running `chown`.
-6. Run the playbook again to rebuild `/etc/systemd/system/adguard-home.service` and start AdGuard Home again: `just install-service adguard-home.service`.
+6. Run the playbook again to rebuild `/etc/systemd/system/adguard-home.service` and start AdGuard Home again: `just install-service adguard-home`.
 7. If you didn't get any errors, Adguard Home should be running correctly. You can also check on the service with: `journalctl -fu adguard-home.service`.

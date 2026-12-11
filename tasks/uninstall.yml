@@ -25,14 +25,14 @@
         state: absent
 
     - name: Ensure AdGuard Home container network does not exist
-      when: adguard_home_container_network_deletion_enabled
+      when: adguard_home_container_network_deletion_enabled and adguard_home_container_network != 'host'
       block:
         - name: Ensure AdGuard Home container network does not exist via community.docker.docker_network
           when: devture_systemd_docker_base_container_network_creation_method == 'ansible-module'
           community.docker.docker_network:
             name: "{{ adguard_home_container_network }}"
             state: absent
-          register: adguard_home_network_deletion_result
+          register: adguard_home_network_deletion_result_ansible_module
 
         - name: Ensure AdGuard Home container network does not exist via ansible.builtin.command
           when: devture_systemd_docker_base_container_network_creation_method == 'command'
@@ -40,8 +40,9 @@
             cmd: >-
               {{ devture_systemd_docker_base_host_command_docker }} network rm
               {{ adguard_home_container_network }}
-          register: adguard_home_network_deletion_result
-          changed_when: adguard_home_container_network in adguard_home_network_deletion_result.stdout
+          register: adguard_home_network_deletion_result_command
+          changed_when: adguard_home_container_network in adguard_home_network_deletion_result_command.stdout
+          failed_when: adguard_home_network_deletion_result_command.rc != 0 and 'not found' not in adguard_home_network_deletion_result_command.stderr
 
     - name: Ensure AdGuard Home path does not exist
       ansible.builtin.file:
