@@ -139,7 +139,7 @@ Things you should consider doing later:
 
 ### Check the service's logs
 
-You can find the logs in [systemd-journald](https://www.freedesktop.org/software/systemd/man/systemd-journald.service.html) by logging in to the server with SSH and running `journalctl -fu adguard-home` (or how you/your playbook named the service, e.g. `adguard-home`).
+You can find the logs in [systemd-journald](https://www.freedesktop.org/software/systemd/man/systemd-journald.service.html) by logging in to the server with SSH and running `journalctl -fu adguard-home` (or how you/your playbook named the service, e.g. `mash-adguard-home`).
 
 ### Workaround for the issue related non-root account
 
@@ -150,7 +150,7 @@ mar 02 19:11:59 $hostname adguard-home[872496]: 2024/03/02 18:11:59.706251 [info
 mar 02 19:11:59 $hostname adguard-home[872496]: 2024/03/02 18:11:59.706257 [fatal] This is the first launch of AdGuard Home. You must run it as Administrator.
 ```
 
-You can workaround this issue by editing `adguard-home.service` and temporarily make it start Adguard Home as the `root` user for the first time, and then revert it back to using a regular user afterwards. Follow the steps below, which require you to be `root` to execute the commands:
+You can workaround this issue by editing `adguard-home.service` and temporarily make it start Adguard Home as the `root` user for the first time, and then revert it back to using a regular user afterwards. Follow the steps below, which require you to be `root` to execute the commands. The commands use the default service name (`adguard-home`), so adjust them if your playbook names the service differently (e.g. `mash-adguard-home`).
 
 1. Run `systemctl edit --full adguard-home.service` to edit Adguard Home's service file and remove or comment out the line starting with `--user` (e.g. `--user=996:3992 \` — the numbers represent the uid/gid of the `mash` user, so your values may be different):
 
@@ -166,5 +166,5 @@ You can workaround this issue by editing `adguard-home.service` and temporarily 
 3. Perform the first time setup as documented under [usage](#usage).
 4. Run `systemctl stop adguard-home.service` to stop the service.
 5. Run `chown -R mash:mash /mash/adguard-home/workdir` to change ownership of the files created during the first-time setup from `root` to `mash`. Optionally, use `ls -ll /mash/adguard-home/workdir` to check the file ownership before and after running `chown`.
-6. Run the playbook again to rebuild `/etc/systemd/system/adguard-home.service` and start AdGuard Home again: `just install-service adguard-home.service`.
+6. Run the playbook again to rebuild `/etc/systemd/system/adguard-home.service` and start AdGuard Home again: `just install-service adguard-home`.
 7. If you didn't get any errors, Adguard Home should be running correctly. You can also check on the service with: `journalctl -fu adguard-home.service`.
